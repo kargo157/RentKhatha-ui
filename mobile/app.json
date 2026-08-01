@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "RentKhata",
+    "slug": "rentkhata",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "rentkhata",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true, "bundleIdentifier": "in.rentkhata.app" },
+    "android": {
+      "package": "in.rentkhata.app",
+      "adaptiveIcon": { "backgroundColor": "#16233A" }
+    },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": { "typedRoutes": false }
+  }
+}

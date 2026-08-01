@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Backend
+backend/dist/
+backend/dev.db
+backend/dev.db-shm
+backend/dev.db-wal
+
+# Expo / mobile
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/

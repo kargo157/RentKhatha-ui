@@ -1,0 +1,2339 @@
+openapi: 3.0.0
+info:
+  title: RentKhata API
+  description: Rent collection platform API for managing properties, tenants, billing, and payments
+  version: 0.1.0
+  contact:
+    name: RentKhata Support
+    url: https://rentkhata.in
+servers:
+  - url: http://localhost:4000/api
+    description: Local development
+  - url: https://api.rentkhata.in/api
+    description: Production
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from authentication endpoint
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: string
+          pattern: ^[6-9]\d{9}$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        email:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [owner, tenant]
+      required: [id, phone, name, role]
+
+    Property:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        address:
+          type: string
+          minLength: 1
+          maxLength: 300
+        city:
+          type: string
+          minLength: 1
+          maxLength: 80
+        pincode:
+          type: string
+          pattern: ^\d{6}$
+        type:
+          type: string
+          enum: [standalone, building]
+        created_at:
+          type: string
+          format: date-time
+      required: [id, owner_id, name, address, city, pincode, type]
+
+    Unit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        property_id:
+          type: string
+          format: uuid
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+        created_at:
+          type: string
+          format: date-time
+      required: [id, property_id, label]
+
+    Tenancy:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^[6-9]\d{9}$
+        is_offline:
+          type: boolean
+        is_primary_payer:
+          type: boolean
+        rent_amount:
+          type: integer
+          minimum: 0
+        deposit_target:
+          type: integer
+          minimum: 0
+        move_in_date:
+          type: string
+          format: date
+        move_out_date:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum: [active, moveout_requested, archived]
+        created_at:
+          type: string
+          format: date-time
+      required: [id, unit_id, name, phone, is_offline, is_primary_payer, rent_amount, deposit_target, move_in_date, status]
+
+    TenancyWithLedger:
+      allOf:
+        - $ref: '#/components/schemas/Tenancy'
+        - type: object
+          properties:
+            unitLabel:
+              type: string
+            ledger:
+              type: object
+              properties:
+                rentBalance:
+                  type: integer
+                depositCollected:
+                  type: integer
+                depositTarget:
+                  type: integer
+                depositRemaining:
+                  type: integer
+
+    Bill:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenancy_id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        rent_amount:
+          type: integer
+          minimum: 0
+        water_share:
+          type: integer
+          minimum: 0
+        cleaning_share:
+          type: integer
+          minimum: 0
+        other_charges:
+          type: integer
+          minimum: 0
+        total_amount:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: string
+          format: date-time
+          nullable: true
+      required: [id, tenancy_id, month, rent_amount, total_amount]
+
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenancy_id:
+          type: string
+          format: uuid
+        bill_id:
+          type: string
+          format: uuid
+          nullable: true
+        type:
+          type: string
+          enum: [rent, deposit]
+        amount:
+          type: integer
+          minimum: 1
+        method:
+          type: string
+          enum: [razorpay, screenshot, manual]
+        status:
+          type: string
+          enum: [pending_review, approved, rejected]
+        proof_url:
+          type: string
+          nullable: true
+        note:
+          type: string
+          maxLength: 300
+          nullable: true
+        rejection_note:
+          type: string
+          maxLength: 300
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required: [id, tenancy_id, type, amount, method, status, created_at]
+
+    Invite:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        token:
+          type: string
+        unit_id:
+          type: string
+          format: uuid
+        created_by:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        phone:
+          type: string
+          pattern: ^[6-9]\d{9}$
+        rent_amount:
+          type: integer
+          minimum: 0
+        deposit_target:
+          type: integer
+          minimum: 0
+        move_in_date:
+          type: string
+          format: date
+        is_primary_payer:
+          type: boolean
+        status:
+          type: string
+          enum: [pending, accepted, revoked]
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required: [id, token, unit_id, created_by, name, phone, rent_amount, deposit_target, move_in_date, status, expires_at]
+
+    MonthlyCharge:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        property_id:
+          type: string
+          format: uuid
+        month:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        water_bill:
+          type: integer
+          minimum: 0
+        cleaning_bill:
+          type: integer
+          minimum: 0
+        other_label:
+          type: string
+          maxLength: 60
+          nullable: true
+        other_amount:
+          type: integer
+          minimum: 0
+        occupied_units:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+      required: [id, property_id, month, water_bill, cleaning_bill, other_amount, occupied_units]
+
+    DashboardSummary:
+      type: object
+      properties:
+        month:
+          type: string
+          pattern: ^\d{4}-(0[1-9]|1[0-2])$
+        expected:
+          type: integer
+          description: Total expected rent for the month
+        collected:
+          type: integer
+          description: Total approved rent payments
+        outstanding:
+          type: integer
+          description: Remaining balance
+        overdueCount:
+          type: integer
+          description: Number of tenants past due
+        awaitingCount:
+          type: integer
+          description: Number of tenants awaiting first payment
+        pendingReviewCount:
+          type: integer
+          description: Number of payments pending owner review
+        propertyCount:
+          type: integer
+          description: Total properties owned
+        properties:
+          type: array
+          items:
+            type: object
+        overdue:
+          type: array
+          items:
+            type: object
+        awaiting:
+          type: array
+          items:
+            type: object
+      required: [month, expected, collected, outstanding, overdueCount, awaitingCount, pendingReviewCount, propertyCount]
+
+    AIMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+
+    OTPResponse:
+      type: object
+      properties:
+        sent:
+          type: boolean
+        expiresInSeconds:
+          type: integer
+        devCode:
+          type: string
+          description: Dev mode only - actual OTP code for testing
+
+    VerifyOTPResponse:
+      type: object
+      properties:
+        newUser:
+          type: boolean
+        token:
+          type: string
+          nullable: true
+          description: JWT token for authenticated requests
+        user:
+          $ref: '#/components/schemas/User'
+          nullable: true
+
+    AIStatus:
+      type: object
+      properties:
+        configured:
+          type: boolean
+          description: Whether ANTHROPIC_API_KEY is configured
+
+    MoveOutSettlement:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenancy_id:
+          type: string
+          format: uuid
+        move_out_date:
+          type: string
+          format: date
+        deposit_held:
+          type: integer
+          minimum: 0
+        unpaid_rent_deducted:
+          type: integer
+          minimum: 0
+        deductions_json:
+          type: string
+          description: JSON string of itemized deductions
+        refund_amount:
+          type: integer
+          description: Amount to refund (can be negative if owner owes)
+        settled_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+      required: [id, tenancy_id, move_out_date, deposit_held, unpaid_rent_deducted, refund_amount]
+
+security:
+  - BearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Health check
+      description: Check if the API is running
+      security: []
+      responses:
+        200:
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: rentkhata-api
+                  time:
+                    type: string
+                    format: date-time
+
+  # ========== AUTHENTICATION ROUTES ==========
+
+  /auth/otp/request:
+    post:
+      tags: [Auth]
+      operationId: requestOTP
+      summary: Request OTP
+      description: Request an OTP for a phone number (SMS or dev mode display)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  pattern: ^[6-9]\d{9}$
+                  example: "9876543210"
+              required: [phone]
+      responses:
+        200:
+          description: OTP sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OTPResponse'
+        400:
+          description: Invalid phone number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/otp/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyOTP
+      summary: Verify OTP and authenticate
+      description: Verify OTP code and authenticate user. Creates account if new user.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  pattern: ^[6-9]\d{9}$
+                  example: "9876543210"
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+                  example: "123456"
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  nullable: true
+                  description: Required for new users
+                  example: "John Doe"
+                role:
+                  type: string
+                  enum: [owner, tenant]
+                  nullable: true
+                  description: Required for new users
+              required: [phone, code]
+      responses:
+        200:
+          description: Authentication successful or user creation required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyOTPResponse'
+        400:
+          description: Invalid OTP or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: Get current user
+      description: Get profile of authenticated user
+      responses:
+        200:
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== PROPERTIES ROUTES ==========
+
+  /properties:
+    post:
+      tags: [Properties]
+      operationId: createProperty
+      summary: Create a new property
+      description: Create a property (standalone or multi-unit building)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  example: "Sunrise Apartments"
+                address:
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+                  example: "123 Main Street"
+                city:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  example: "Bangalore"
+                pincode:
+                  type: string
+                  pattern: ^\d{6}$
+                  example: "560001"
+                type:
+                  type: string
+                  enum: [standalone, building]
+                  example: "building"
+                unitCount:
+                  type: integer
+                  minimum: 1
+                  maximum: 500
+                  nullable: true
+                  description: Required if type is 'building'
+                  example: 20
+                namingPattern:
+                  type: string
+                  enum: [numeric, alpha, custom]
+                  nullable: true
+                  description: How to label units. Defaults to 'numeric'
+                numericStart:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                  example: 101
+                customLabels:
+                  type: array
+                  items:
+                    type: string
+                  nullable: true
+                  description: Required if namingPattern is 'custom'
+              required: [name, address, city, pincode, type]
+      responses:
+        201:
+          description: Property created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  property:
+                    $ref: '#/components/schemas/Property'
+                  units:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Unit'
+        400:
+          description: Invalid property data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    get:
+      tags: [Properties]
+      operationId: listProperties
+      summary: List all properties
+      description: Get all properties owned by the authenticated user
+      responses:
+        200:
+          description: List of properties with unit counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/Property'
+                    - type: object
+                      properties:
+                        unitCount:
+                          type: integer
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /properties/{propertyId}:
+    get:
+      tags: [Properties]
+      operationId: getProperty
+      summary: Get property details
+      description: Get a specific property with all its units
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Property details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  property:
+                    $ref: '#/components/schemas/Property'
+                  units:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Unit'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Property not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /properties/{propertyId}/units:
+    post:
+      tags: [Properties]
+      operationId: addUnit
+      summary: Add a unit to property
+      description: Add a single unit to an existing property
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 40
+                  example: "102"
+              required: [label]
+      responses:
+        201:
+          description: Unit created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unit'
+        400:
+          description: Invalid unit data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Property not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        409:
+          description: Unit label already exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== TENANTS & INVITES ROUTES ==========
+
+  /units/{unitId}/invites:
+    post:
+      tags: [Tenants]
+      operationId: createInvite
+      summary: Create tenant invite
+      description: Invite a person to join as a tenant for a unit
+      parameters:
+        - name: unitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                  example: "John Doe"
+                phone:
+                  type: string
+                  pattern: ^[6-9]\d{9}$
+                  example: "9876543210"
+                rentAmount:
+                  type: integer
+                  minimum: 0
+                  example: 15000
+                depositTarget:
+                  type: integer
+                  minimum: 0
+                  example: 45000
+                moveInDate:
+                  type: string
+                  format: date
+                  example: "2024-08-01"
+                isPrimaryPayer:
+                  type: boolean
+                  default: true
+                expiresInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+                  default: 7
+              required: [name, phone, rentAmount, moveInDate]
+      responses:
+        201:
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invite:
+                    $ref: '#/components/schemas/Invite'
+                  shareUrl:
+                    type: string
+                    format: uri
+        400:
+          description: Invalid invite data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Unit not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        409:
+          description: Unit already has a primary tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /invites/{token}:
+    get:
+      tags: [Tenants]
+      operationId: getInvite
+      summary: Get invite details
+      description: Get public invite details (used by public landing page)
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Invite details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invite'
+        404:
+          description: Invite not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        410:
+          description: Invite expired, revoked, or already accepted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      status:
+                        type: string
+                        enum: [expired, revoked, accepted]
+                      expiresAt:
+                        type: string
+                        format: date-time
+                        nullable: true
+
+  /invites/{token}/accept:
+    post:
+      tags: [Tenants]
+      operationId: acceptInvite
+      summary: Accept tenant invite
+      description: Accept an invite and create a tenancy account
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                phone:
+                  type: string
+                  pattern: ^[6-9]\d{9}$
+                  example: "9876543210"
+                code:
+                  type: string
+                  minLength: 6
+                  maxLength: 6
+                  example: "123456"
+              required: [phone, code]
+      responses:
+        200:
+          description: Invite accepted, tenancy created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                    description: JWT authentication token
+                  user:
+                    $ref: '#/components/schemas/User'
+        400:
+          description: Invalid OTP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        410:
+          description: Invite expired or already accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /invites/{token}/revoke:
+    post:
+      tags: [Tenants]
+      operationId: revokeInvite
+      summary: Revoke tenant invite
+      description: Cancel an invite (owner only)
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Invite revoked
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not the invite creator
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Invite not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /invites:
+    get:
+      tags: [Tenants]
+      operationId: listInvites
+      summary: List pending invites
+      description: Get all pending invites created by owner
+      responses:
+        200:
+          description: List of pending invites
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Invite'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /units/{unitId}/tenants/offline:
+    post:
+      tags: [Tenants]
+      operationId: createOfflineTenant
+      summary: Create offline tenant
+      description: Track a tenant without app account (manual record)
+      parameters:
+        - name: unitId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                phone:
+                  type: string
+                  pattern: ^[6-9]\d{9}$
+                rentAmount:
+                  type: integer
+                  minimum: 0
+                depositTarget:
+                  type: integer
+                  minimum: 0
+                moveInDate:
+                  type: string
+                  format: date
+                isPrimaryPayer:
+                  type: boolean
+                  default: true
+              required: [name, phone, rentAmount, moveInDate]
+      responses:
+        201:
+          description: Offline tenant created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenancyWithLedger'
+        400:
+          description: Invalid tenant data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        409:
+          description: Unit already has a primary tenant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/convert-to-invite:
+    post:
+      tags: [Tenants]
+      operationId: convertToInvite
+      summary: Convert offline tenant to invite
+      description: Convert an offline tenant record to an invite-based tenancy
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+                  default: 7
+      responses:
+        200:
+          description: Converted to invite
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invite:
+                    $ref: '#/components/schemas/Invite'
+                  shareUrl:
+                    type: string
+                    format: uri
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /properties/{propertyId}/tenants:
+    get:
+      tags: [Tenants]
+      operationId: listPropertyTenants
+      summary: List property tenants
+      description: Get all active tenants for a property
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: List of active tenants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TenancyWithLedger'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Property not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}:
+    get:
+      tags: [Tenants]
+      operationId: getTenant
+      summary: Get tenancy details
+      description: Get details of a tenancy with current ledger balances
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Tenancy details with ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenancy:
+                    $ref: '#/components/schemas/TenancyWithLedger'
+                  unit:
+                    $ref: '#/components/schemas/Unit'
+                  property:
+                    $ref: '#/components/schemas/Property'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not authorized to view this tenancy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/archived:
+    get:
+      tags: [Tenants]
+      operationId: listArchivedTenants
+      summary: List archived tenants
+      description: Get all past/archived tenancies for owner
+      responses:
+        200:
+          description: List of archived tenancies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TenancyWithLedger'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== BILLING ROUTES ==========
+
+  /properties/{propertyId}/monthly-charges/preview:
+    post:
+      tags: [Billing]
+      operationId: previewMonthlyCharges
+      summary: Preview bill split
+      description: Preview how charges will be split across units without saving
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                month:
+                  type: string
+                  pattern: ^\d{4}-(0[1-9]|1[0-2])$
+                  example: "2024-08"
+                waterBill:
+                  type: integer
+                  minimum: 0
+                  example: 5000
+                cleaningBill:
+                  type: integer
+                  minimum: 0
+                  example: 2000
+                otherLabel:
+                  type: string
+                  maxLength: 60
+                  nullable: true
+                otherAmount:
+                  type: integer
+                  minimum: 0
+              required: [month, waterBill, cleaningBill]
+      responses:
+        200:
+          description: Charge split preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  month:
+                    type: string
+                  waterBill:
+                    type: integer
+                  cleaningBill:
+                    type: integer
+                  otherLabel:
+                    type: string
+                    nullable: true
+                  otherAmount:
+                    type: integer
+                  occupiedUnits:
+                    type: integer
+                  bills:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Bill'
+        400:
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Property not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /properties/{propertyId}/monthly-charges:
+    post:
+      tags: [Billing]
+      operationId: createMonthlyCharges
+      summary: Create/update monthly charges
+      description: Create or update monthly charges and generate bills. Idempotent.
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                month:
+                  type: string
+                  pattern: ^\d{4}-(0[1-9]|1[0-2])$
+                  example: "2024-08"
+                waterBill:
+                  type: integer
+                  minimum: 0
+                  example: 5000
+                cleaningBill:
+                  type: integer
+                  minimum: 0
+                  example: 2000
+                otherLabel:
+                  type: string
+                  maxLength: 60
+                  nullable: true
+                otherAmount:
+                  type: integer
+                  minimum: 0
+              required: [month, waterBill, cleaningBill]
+      responses:
+        201:
+          description: Charges created and bills generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  charge:
+                    $ref: '#/components/schemas/MonthlyCharge'
+                  result:
+                    type: object
+                    properties:
+                      billsCreated:
+                        type: integer
+                      billsUpdated:
+                        type: integer
+                      occupiedUnitCount:
+                        type: integer
+                      bills:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Bill'
+        400:
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Property not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /properties/{propertyId}/monthly-charges/{month}:
+    get:
+      tags: [Billing]
+      operationId: getMonthlyCharges
+      summary: Get monthly charges
+      description: Get monthly charges for a specific month
+      parameters:
+        - name: propertyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^\d{4}-(0[1-9]|1[0-2])$
+      responses:
+        200:
+          description: Monthly charges
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthlyCharge'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Charges not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /bills/{billId}:
+    get:
+      tags: [Billing]
+      operationId: getBill
+      summary: Get bill details
+      description: Get bill details with edit history
+      parameters:
+        - name: billId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Bill details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  bill:
+                    $ref: '#/components/schemas/Bill'
+                  edits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        oldValue:
+                          type: integer
+                        newValue:
+                          type: integer
+                        editedBy:
+                          type: string
+                        createdAt:
+                          type: string
+                          format: date-time
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not authorized to view this bill
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Bill not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/bills:
+    get:
+      tags: [Billing]
+      operationId: getTenantBills
+      summary: Get tenant bills
+      description: Get all bills for a specific tenancy
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: List of bills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bill'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not authorized to view these bills
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== PAYMENTS ROUTES ==========
+
+  /tenants/{tenancyId}/payments/manual:
+    post:
+      tags: [Payments]
+      operationId: recordManualPayment
+      summary: Record manual payment
+      description: Record a payment made outside the app (cash, bank transfer, etc.)
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  example: 15000
+                type:
+                  type: string
+                  enum: [rent, deposit]
+                  example: rent
+                note:
+                  type: string
+                  maxLength: 300
+                  nullable: true
+                  example: "Cash payment received"
+              required: [amount, type]
+      responses:
+        201:
+          description: Manual payment recorded (auto-approved)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        400:
+          description: Invalid payment data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Only owner can record manual payments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/payments/razorpay/mock:
+    post:
+      tags: [Payments]
+      operationId: mockRazorpayPayment
+      summary: Mock Razorpay payment
+      description: Simulate a Razorpay payment (dev/testing only)
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  example: 15000
+                type:
+                  type: string
+                  enum: [rent, deposit]
+                  example: rent
+              required: [amount, type]
+      responses:
+        201:
+          description: Mock payment recorded (auto-approved)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        400:
+          description: Invalid payment data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Only tenant can make Razorpay payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/payments/screenshot:
+    post:
+      tags: [Payments]
+      operationId: submitScreenshotPayment
+      summary: Submit screenshot payment
+      description: Submit a payment proof (screenshot) for owner review
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount:
+                  type: integer
+                  minimum: 1
+                  example: 15000
+                type:
+                  type: string
+                  enum: [rent, deposit]
+                  example: rent
+                proofUrl:
+                  type: string
+                  minLength: 1
+                  example: "data:image/png;base64,..."
+                note:
+                  type: string
+                  maxLength: 300
+                  nullable: true
+              required: [amount, type, proofUrl]
+      responses:
+        201:
+          description: Screenshot payment submitted (pending review)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        400:
+          description: Invalid payment data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Only tenant can submit screenshots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/payments:
+    get:
+      tags: [Payments]
+      operationId: listTenantPayments
+      summary: List tenant payments
+      description: Get all payments for a tenancy
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: List of payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payment'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not authorized to view these payments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /reviews:
+    get:
+      tags: [Payments]
+      operationId: listPendingReviews
+      summary: List pending payment reviews
+      description: Get all payments pending owner review (oldest first)
+      responses:
+        200:
+          description: Pending payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  allOf:
+                    - $ref: '#/components/schemas/Payment'
+                    - type: object
+                      properties:
+                        tenantName:
+                          type: string
+                        propertyName:
+                          type: string
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /payments/{paymentId}/approve:
+    post:
+      tags: [Payments]
+      operationId: approvePayment
+      summary: Approve payment
+      description: Approve a pending payment (owner only, can adjust amount)
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approvedAmount:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                  description: Override amount if different from submitted
+      responses:
+        200:
+          description: Payment approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        400:
+          description: Invalid amount
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Only owner can approve
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /payments/{paymentId}/reject:
+    post:
+      tags: [Payments]
+      operationId: rejectPayment
+      summary: Reject payment
+      description: Reject a pending payment with reason (owner only)
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+                  example: "Amount doesn't match"
+              required: [reason]
+      responses:
+        200:
+          description: Payment rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        400:
+          description: Missing reason
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Only owner can reject
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== MOVEOUT ROUTES ==========
+
+  /tenants/{tenancyId}/moveout/request:
+    post:
+      tags: [MoveOut]
+      operationId: requestMoveOut
+      summary: Request move-out
+      description: Tenant requests to move out on a specific date
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                moveOutDate:
+                  type: string
+                  format: date
+                  example: "2024-08-31"
+              required: [moveOutDate]
+      responses:
+        200:
+          description: Move-out requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tenancy'
+        400:
+          description: Invalid date
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not authorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/moveout/settle:
+    post:
+      tags: [MoveOut]
+      operationId: settleMoveOut
+      summary: Settle move-out
+      description: Finalize move-out with settlement and refund calculation
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                moveOutDate:
+                  type: string
+                  format: date
+                  example: "2024-08-31"
+                deductions:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      label:
+                        type: string
+                        example: "Carpet damage"
+                      amount:
+                        type: integer
+                        minimum: 0
+                  description: Extra deductions beyond unpaid rent
+              required: [moveOutDate]
+      responses:
+        200:
+          description: Move-out settled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveOutSettlement'
+        400:
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Only owner can settle
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Tenancy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /tenants/{tenancyId}/moveout/settlement:
+    get:
+      tags: [MoveOut]
+      operationId: getMoveOutSettlement
+      summary: Get move-out settlement
+      description: Get final settlement details for a move-out
+      parameters:
+        - name: tenancyId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Settlement details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MoveOutSettlement'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Not authorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        404:
+          description: Settlement not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== DASHBOARD ROUTES ==========
+
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboard
+      summary: Get dashboard summary
+      description: Get owner's monthly portfolio summary with rent collection status
+      parameters:
+        - name: month
+          in: query
+          schema:
+            type: string
+            pattern: ^\d{4}-(0[1-9]|1[0-2])$
+            description: Month to retrieve (defaults to current month)
+            example: "2024-08"
+      responses:
+        200:
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardSummary'
+        400:
+          description: Invalid month format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ========== AI ROUTES ==========
+
+  /ai/chat:
+    post:
+      tags: [AI]
+      operationId: chatWithAI
+      summary: Chat with AI assistant
+      description: |
+        Stream chat messages with AI assistant powered by Claude 3.5 Sonnet.
+
+        The assistant has access to owner-specific tools:
+        - Get portfolio summary (rent, collections, outstanding)
+        - List overdue tenants
+        - Look up tenant balance by name
+        - Draft reminder messages
+
+        Uses Server-Sent Events (SSE) for streaming response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                messages:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AIMessage'
+                  description: Conversation history
+              required: [messages]
+      responses:
+        200:
+          description: Streaming AI response (Server-Sent Events)
+          content:
+            text/event-stream:
+              schema:
+                type: object
+                description: SSE stream of response chunks
+        400:
+          description: Invalid message format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        401:
+          description: Not authenticated or not owner
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        500:
+          description: API key not configured or LLM error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /ai/status:
+    get:
+      tags: [AI]
+      operationId: getAIStatus
+      summary: Check AI assistant status
+      description: Check if AI assistant is properly configured
+      responses:
+        200:
+          description: AI status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIStatus'
+        401:
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        403:
+          description: Insufficient permissions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+tags:
+  - name: Health
+    description: Service health
+  - name: Auth
+    description: Authentication with OTP
+  - name: Properties
+    description: Property and unit management
+  - name: Tenants
+    description: Tenant and invite management
+  - name: Billing
+    description: Bill generation and management
+  - name: Payments
+    description: Payment recording and review
+  - name: MoveOut
+    description: Tenant move-out and settlement
+  - name: Dashboard
+    description: Owner portfolio summary
+  - name: AI
+    description: AI assistant for rent collection assistance
